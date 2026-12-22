@@ -245,27 +245,36 @@ private fun AstraHomeScreen() {
     }
 }
 
-private data class MinecraftVersion(val id: String, val type: String)
+private data class MinecraftVersion(val id: String, val type: String, val metadataUrl: String)
 
 @Composable
 private fun VersionManagerScreen(
     selectedVersion: String,
     onVersionSelected: (String) -> Unit
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
     var versions by remember { mutableStateOf<List<MinecraftVersion>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var loadError by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("All") }
+    var downloadingVersion by remember { mutableStateOf<String?>(null) }
+    var downloadProgress by remember { mutableStateOf(0f) }
+    var downloadStatus by remember { mutableStateOf("Ready") }
+    var downloadJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var downloadedFiles by remember { mutableStateOf(setOf<String>()) }
     val categories = listOf("All", "Release", "Snapshot", "Beta", "Alpha")
 
+    fun clientFile(id: String) = java.io.File(context.filesDir, "minecraft/versions/" + id + "/" + id + ".jar")
+
     LaunchedEffect(Unit) {
+        downloadedFiles = versionsDirectoryIds(context)
         loading = true
         loadError = false
         try {
             versions = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                val connection = java.net.URL("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json")
-                    .openConnection() as java.net.HttpURLConnection
+                val connection = java.net.URL("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json").openConnection() as java.net.HttpURLConnection
                 try {
                     connection.connectTimeout = 15000
                     connection.readTimeout = 20000
@@ -275,7 +284,7 @@ private fun VersionManagerScreen(
                     buildList {
                         for (i in 0 until array.length()) {
                             val item = array.getJSONObject(i)
-                            add(MinecraftVersion(item.getString("id"), item.getString("type")))
+                            add(MinecraftVersion(item.getString("id"), item.getString("type"), item.getString("url")))
                         }
                     }
                 } finally {
@@ -297,6 +306,78 @@ private fun VersionManagerScreen(
         else -> type
     }
 
+    fun startClientDownload(version: MinecraftVersion) {
+        if (downloadJob?.isActive == true) return
+        onVersionSelected(version.id)
+        downloadingVersion = version.id
+        downloadProgress = 0f
+        downloadStatus = "Preparing " + version.id + "..."
+        downloadJob = scope.launch {
+            val target = clientFile(version.id)
+            val temp = java.io.File(target.parentFile, target.name + ".part")
+            try {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val metadataConnection = java.net.URL(version.metadataUrl).openConnection() as java.net.HttpURLConnection
+                    val metadataText = try {
+                        metadataConnection.connectTimeout = 15000
+                        metadataConnection.readTimeout = 20000
+                        metadataConnection.setRequestProperty("User-Agent", "ASTRA-Launcher/0.1")
+                        metadataConnection.inputStream.bufferedReader().use { it.readText() }
+                    } finally {
+                        metadataConnection.disconnect()
+                    }
+                    val clientUrl = org.json.JSONObject(metadataText).getJSONObject("downloads").getJSONObject("client").getString("url")
+                    target.parentFile?.mkdirs()
+                    val connection = java.net.URL(clientUrl).openConnection() as java.net.HttpURLConnection
+                    try {
+                        connection.connectTimeout = 15000
+                        connection.readTimeout = 30000
+                        connection.setRequestProperty("User-Agent", "ASTRA-Launcher/0.1")
+                        val total = connection.contentLengthLong
+                        connection.inputStream.use { input ->
+                            temp.outputStream().buffered().use { output ->
+                                val buffer = ByteArray(65536)
+                                var received = 0L
+                                while (true) {
+                                    kotlinx.coroutines.ensureActive(kotlin.coroutines.coroutineContext)
+                                    val count = input.read(buffer)
+                                    if (count < 0) break
+                                    output.write(buffer, 0, count)
+                                    received += count
+                                    if (total > 0L && received % 262144L < count) {
+                                        val fraction = (received.toFloat() / total).coerceIn(0f, 1f)
+                                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                            downloadProgress = fraction
+                                            downloadStatus = "Downloading " + version.id + ": " + (fraction * 100).toInt() + "%"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } finally {
+                        connection.disconnect()
+                    }
+                    if (!temp.renameTo(target)) {
+                        temp.copyTo(target, overwrite = true)
+                        temp.delete()
+                    }
+                }
+                downloadedFiles = downloadedFiles + version.id
+                downloadProgress = 1f
+                downloadStatus = "Client file saved for " + version.id
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                temp.delete()
+                downloadStatus = "Download cancelled"
+                throw cancelled
+            } catch (error: Exception) {
+                temp.delete()
+                downloadStatus = "Download failed: " + (error.message ?: "network error")
+            } finally {
+                downloadingVersion = null
+            }
+        }
+    }
+
     val filtered = versions.filter { version ->
         version.id.contains(search.trim(), ignoreCase = true) &&
             (category == "All" || displayType(version.type) == category)
@@ -307,13 +388,13 @@ private fun VersionManagerScreen(
         colors = CardDefaults.cardColors(containerColor = AstraPanel),
         shape = RoundedCornerShape(18.dp)
     ) {
-        Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("ALL MINECRAFT VERSIONS", color = AstraViolet, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     Text("Official Mojang version manifest", color = AstraMuted, fontSize = 10.sp)
                 }
-                Text("${versions.size} versions", color = AstraMuted, fontSize = 10.sp)
+                Text(versions.size.toString() + " versions", color = AstraMuted, fontSize = 10.sp)
             }
             OutlinedTextField(
                 value = search,
@@ -328,7 +409,27 @@ private fun VersionManagerScreen(
                     FilterChip(selected = category == item, onClick = { category = item }, label = { Text(item, fontSize = 9.sp) })
                 }
             }
-            Text("Selected: $selectedVersion", color = AstraText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Selected: " + selectedVersion, color = AstraText, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                if (downloadingVersion != null) {
+                    TextButton(onClick = { downloadJob?.cancel() }) {
+                        Text("CANCEL", color = Color(0xFFFF8A8A), fontSize = 10.sp)
+                    }
+                }
+            }
+            if (downloadingVersion != null || downloadStatus != "Ready") {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(downloadStatus, color = AstraMuted, fontSize = 10.sp, maxLines = 2)
+                    if (downloadingVersion != null) {
+                        LinearProgressIndicator(
+                            progress = { downloadProgress },
+                            modifier = Modifier.fillMaxWidth(),
+                            color = AstraViolet,
+                            trackColor = Color(0xFF33264A)
+                        )
+                    }
+                }
+            }
             when {
                 loading -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = AstraViolet)
@@ -343,27 +444,39 @@ private fun VersionManagerScreen(
                 else -> LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(filtered, key = { it.id }) { version ->
                         val active = version.id == selectedVersion
+                        val downloaded = version.id in downloadedFiles || clientFile(version.id).exists()
                         Row(
                             Modifier.fillMaxWidth()
                                 .background(if (active) Color(0xFF2B1744) else Color(0xFF0D0A16), RoundedCornerShape(10.dp))
-                                .padding(horizontal = 12.dp, vertical = 7.dp),
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(Modifier.weight(1f)) {
-                                Text(version.id, color = AstraText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                Text(displayType(version.type), color = AstraMuted, fontSize = 10.sp)
+                                Text(version.id, color = AstraText, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text(displayType(version.type) + if (downloaded) " • Client saved" else "", color = AstraMuted, fontSize = 9.sp)
                             }
-                            if (active) Text("SELECTED", color = AstraViolet, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                            else TextButton(onClick = { onVersionSelected(version.id) }) {
-                                Text("SELECT", color = AstraViolet, fontSize = 10.sp)
+                            if (!active) {
+                                TextButton(onClick = { onVersionSelected(version.id) }) {
+                                    Text("SELECT", color = AstraMuted, fontSize = 9.sp)
+                                }
+                            }
+                            TextButton(enabled = downloadingVersion == null, onClick = { startClientDownload(version) }) {
+                                Text(if (downloaded) "REDOWNLOAD" else "GET CLIENT", color = AstraViolet, fontSize = 9.sp)
                             }
                         }
                     }
                 }
             }
-            Text("Official Mojang list. Selecting saves the version; downloading and launching game files are not implemented yet.", color = AstraMuted, fontSize = 9.sp)
+            Text("Downloads the official client JAR into ASTRA private app storage. This is not yet a complete playable installation; libraries, assets and runtime are still required.", color = AstraMuted, fontSize = 9.sp)
         }
     }
+}
+
+private fun versionsDirectoryIds(context: android.content.Context): Set<String> {
+    val directory = java.io.File(context.filesDir, "minecraft/versions")
+    return directory.listFiles()?.filter { folder ->
+        folder.isDirectory && java.io.File(folder, folder.name + ".jar").exists()
+    }?.map { it.name }?.toSet() ?: emptySet()
 }
 
 @Composable
