@@ -5,6 +5,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -112,7 +114,6 @@ private fun AstraHomeScreen() {
     var lowEnd by remember {
         mutableStateOf(preferences.getBoolean("low_end_mode", true))
     }
-    val supportedVersions = listOf("1.21.11", "1.21.10", "1.21.8", "1.21.4", "1.20.1")
     var selectedVersion by remember {
         mutableStateOf(preferences.getString("selected_game_version", "1.21.11") ?: "1.21.11")
     }
@@ -167,7 +168,6 @@ private fun AstraHomeScreen() {
 
             if (selected == "Versions") {
                 VersionManagerScreen(
-                    versions = supportedVersions,
                     selectedVersion = selectedVersion,
                     onVersionSelected = { version ->
                         selectedVersion = version
@@ -245,50 +245,123 @@ private fun AstraHomeScreen() {
     }
 }
 
+private data class MinecraftVersion(val id: String, val type: String)
+
 @Composable
 private fun VersionManagerScreen(
-    versions: List<String>,
     selectedVersion: String,
     onVersionSelected: (String) -> Unit
 ) {
+    var versions by remember { mutableStateOf<List<MinecraftVersion>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var loadError by remember { mutableStateOf(false) }
+    var search by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("All") }
+    val categories = listOf("All", "Release", "Snapshot", "Beta", "Alpha")
+
+    LaunchedEffect(Unit) {
+        loading = true
+        loadError = false
+        try {
+            versions = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val connection = java.net.URL("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json")
+                    .openConnection() as java.net.HttpURLConnection
+                try {
+                    connection.connectTimeout = 15000
+                    connection.readTimeout = 20000
+                    connection.setRequestProperty("User-Agent", "ASTRA-Launcher/0.1")
+                    val body = connection.inputStream.bufferedReader().use { it.readText() }
+                    val array = org.json.JSONObject(body).getJSONArray("versions")
+                    buildList {
+                        for (i in 0 until array.length()) {
+                            val item = array.getJSONObject(i)
+                            add(MinecraftVersion(item.getString("id"), item.getString("type")))
+                        }
+                    }
+                } finally {
+                    connection.disconnect()
+                }
+            }
+        } catch (_: Exception) {
+            loadError = true
+        } finally {
+            loading = false
+        }
+    }
+
+    fun displayType(type: String): String = when (type) {
+        "release" -> "Release"
+        "snapshot" -> "Snapshot"
+        "old_beta" -> "Beta"
+        "old_alpha" -> "Alpha"
+        else -> type
+    }
+
+    val filtered = versions.filter { version ->
+        version.id.contains(search.trim(), ignoreCase = true) &&
+            (category == "All" || displayType(version.type) == category)
+    }
+
     Card(
         modifier = Modifier.fillMaxWidth().weight(1f),
         colors = CardDefaults.cardColors(containerColor = AstraPanel),
         shape = RoundedCornerShape(18.dp)
     ) {
-        Column(
-            Modifier.fillMaxSize().padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text("GAME VERSIONS", color = AstraViolet, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-            Text("Choose the version you want ASTRA to remember.", color = AstraMuted, fontSize = 11.sp)
-            Text("Selected: $selectedVersion", color = AstraText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            HorizontalDivider(color = Color(0xFF33264A))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                versions.forEach { version ->
-                    val active = version == selectedVersion
-                    OutlinedButton(
-                        onClick = { onVersionSelected(version) },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = if (active) Color(0xFF3B176E) else Color.Transparent,
-                            contentColor = if (active) AstraViolet else AstraText
-                        ),
-                        border = androidx.compose.foundation.BorderStroke(
-                            1.dp, if (active) AstraViolet else Color(0xFF493A60)
-                        )
-                    ) {
-                        Text(version, fontSize = 11.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal)
+        Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("ALL MINECRAFT VERSIONS", color = AstraViolet, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Text("Official Mojang version manifest", color = AstraMuted, fontSize = 10.sp)
+                }
+                Text("${versions.size} versions", color = AstraMuted, fontSize = 10.sp)
+            }
+            OutlinedTextField(
+                value = search,
+                onValueChange = { search = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text("Search version (e.g. 1.21.11)") },
+                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = AstraViolet, focusedLabelColor = AstraViolet)
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                categories.forEach { item ->
+                    FilterChip(selected = category == item, onClick = { category = item }, label = { Text(item, fontSize = 9.sp) })
+                }
+            }
+            Text("Selected: $selectedVersion", color = AstraText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            when {
+                loading -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = AstraViolet)
+                }
+                loadError -> Column(Modifier.fillMaxWidth().weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    Text("Couldn't load the official version list.", color = AstraText)
+                    Text("Check your internet connection and reopen Versions.", color = AstraMuted, fontSize = 10.sp)
+                }
+                filtered.isEmpty() -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                    Text("No matching versions found.", color = AstraMuted)
+                }
+                else -> LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(filtered, key = { it.id }) { version ->
+                        val active = version.id == selectedVersion
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .background(if (active) Color(0xFF2B1744) else Color(0xFF0D0A16), RoundedCornerShape(10.dp))
+                                .padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(version.id, color = AstraText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                Text(displayType(version.type), color = AstraMuted, fontSize = 10.sp)
+                            }
+                            if (active) Text("SELECTED", color = AstraViolet, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            else TextButton(onClick = { onVersionSelected(version.id) }) {
+                                Text("SELECT", color = AstraViolet, fontSize = 10.sp)
+                            }
+                        }
                     }
                 }
             }
-            Spacer(Modifier.weight(1f))
-            Text(
-                "Version selection is saved on this device. Game files are not downloaded yet.",
-                color = AstraMuted,
-                fontSize = 10.sp
-            )
+            Text("Official Mojang list. Selecting saves the version; downloading and launching game files are not implemented yet.", color = AstraMuted, fontSize = 9.sp)
         }
     }
 }
