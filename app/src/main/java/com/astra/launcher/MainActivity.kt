@@ -35,6 +35,75 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun AstraApp() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val preferences = remember {
+        context.getSharedPreferences("astra_launcher", android.content.Context.MODE_PRIVATE)
+    }
+    var showWelcome by remember {
+        mutableStateOf(!preferences.getBoolean("welcome_credits_seen", false))
+    }
+
+    MaterialTheme(colorScheme = darkColorScheme(
+        background = AstraBg,
+        surface = AstraPanel,
+        primary = AstraPurple,
+        onBackground = AstraText,
+        onSurface = AstraText
+    )) {
+        if (showWelcome) {
+            WelcomeCreditsScreen {
+                preferences.edit().putBoolean("welcome_credits_seen", true).apply()
+                showWelcome = false
+            }
+        } else {
+            AstraHomeScreen()
+        }
+    }
+}
+
+@Composable
+private fun WelcomeCreditsScreen(onContinue: () -> Unit) {
+    Box(
+        Modifier.fillMaxSize().background(
+            Brush.linearGradient(listOf(Color(0xFF080711), Color(0xFF21103D), Color(0xFF080711)))
+        ).padding(24.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Card(
+            modifier = Modifier.fillMaxWidth(0.78f),
+            colors = CardDefaults.cardColors(containerColor = AstraPanel),
+            shape = RoundedCornerShape(24.dp)
+        ) {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("✦ ASTRA", color = AstraViolet, fontSize = 34.sp, fontWeight = FontWeight.Black)
+                Text("WELCOME TO ASTRA LAUNCHER", color = AstraText, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text("A lighter way to play.", color = AstraMuted, fontSize = 12.sp)
+                Spacer(Modifier.height(8.dp))
+                HorizontalDivider(color = Color(0xFF493064))
+                Text("CREDITS", color = AstraViolet, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text("Created by HORIZONEMC", color = AstraText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text("Developed with assistance from ChatGPT", color = AstraMuted, fontSize = 12.sp)
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = onContinue,
+                    colors = ButtonDefaults.buttonColors(containerColor = AstraPurple),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("CONTINUE", fontWeight = FontWeight.Bold)
+                }
+                Text("Thank you for trying ASTRA.", color = AstraMuted, fontSize = 10.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AstraHomeScreen() {
     var selected by remember { mutableStateOf("Home") }
     var lowEnd by remember { mutableStateOf(true) }
     val navItems = listOf(
@@ -46,105 +115,97 @@ private fun AstraApp() {
         "Settings" to Icons.Default.Settings
     )
 
-    MaterialTheme(colorScheme = darkColorScheme(
-        background = AstraBg,
-        surface = AstraPanel,
-        primary = AstraPurple,
-        onBackground = AstraText,
-        onSurface = AstraText
-    )) {
-        Row(
-            Modifier.fillMaxSize().background(AstraBg).padding(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+    Row(
+        Modifier.fillMaxSize().background(AstraBg).padding(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Column(
+            Modifier.width(150.dp).fillMaxHeight()
+                .background(AstraPanel, RoundedCornerShape(18.dp)).padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Column(
-                Modifier.width(150.dp).fillMaxHeight()
-                    .background(AstraPanel, RoundedCornerShape(18.dp)).padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text("✦ ASTRA", color = AstraViolet, fontSize = 25.sp, fontWeight = FontWeight.Black)
-                Text("MINECRAFT LAUNCHER", color = AstraMuted, fontSize = 9.sp)
-                Spacer(Modifier.height(12.dp))
-                navItems.forEach { (name, icon) ->
-                    NavigationItem(name, icon, selected == name) { selected = name }
+            Text("✦ ASTRA", color = AstraViolet, fontSize = 25.sp, fontWeight = FontWeight.Black)
+            Text("MINECRAFT LAUNCHER", color = AstraMuted, fontSize = 9.sp)
+            Spacer(Modifier.height(12.dp))
+            navItems.forEach { (name, icon) ->
+                NavigationItem(name, icon, selected == name) { selected = name }
+            }
+            Spacer(Modifier.weight(1f))
+            Text("LOW-END FIRST", color = AstraViolet, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Text("Preview build • 0.1.0", color = AstraMuted, fontSize = 10.sp)
+        }
+
+        Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(selected.uppercase(), color = AstraText, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Text("A lighter way to play.", color = AstraMuted, fontSize = 12.sp)
                 }
-                Spacer(Modifier.weight(1f))
-                Text("LOW-END FIRST", color = AstraViolet, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                Text("Preview build • 0.1.0", color = AstraMuted, fontSize = 10.sp)
+                Text("ASTRA  /  MOBILE JAVA", color = AstraViolet, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
 
-            Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(selected.uppercase(), color = AstraText, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                        Text("A lighter way to play.", color = AstraMuted, fontSize = 12.sp)
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1.7f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(
+                        Modifier.fillMaxWidth().weight(1f)
+                            .background(
+                                Brush.linearGradient(listOf(Color(0xFF32105F), Color(0xFF11182F), Color(0xFF090812))),
+                                RoundedCornerShape(20.dp)
+                            ).padding(20.dp),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("ASTRA LAUNCHER", color = AstraViolet, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text("Explore. Build. Survive.", color = AstraText, fontSize = 27.sp, fontWeight = FontWeight.Black)
+                            Text("Minecraft Java • Lightweight Android launcher", color = AstraMuted, fontSize = 12.sp)
+                            Spacer(Modifier.height(4.dp))
+                            Button(
+                                onClick = { selected = "Play" },
+                                colors = ButtonDefaults.buttonColors(containerColor = AstraPurple),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Icon(Icons.Default.PlayArrow, contentDescription = null)
+                                Spacer(Modifier.width(6.dp))
+                                Text("PLAY", fontWeight = FontWeight.Bold)
+                            }
+                        }
                     }
-                    Text("ASTRA  /  MOBILE JAVA", color = AstraViolet, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        InfoCard("GAME VERSION", "1.21.x", Modifier.weight(1f))
+                        InfoCard("LOADER", "Fabric", Modifier.weight(1f))
+                        InfoCard("DEVICE PROFILE", "Low-end", Modifier.weight(1f))
+                    }
                 }
 
-                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Column(Modifier.weight(1.7f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Box(
-                            Modifier.fillMaxWidth().weight(1f)
-                                .background(
-                                    Brush.linearGradient(listOf(Color(0xFF32105F), Color(0xFF11182F), Color(0xFF090812))),
-                                    RoundedCornerShape(20.dp)
-                                ).padding(20.dp),
-                            contentAlignment = Alignment.CenterStart
-                        ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("ASTRA LAUNCHER", color = AstraViolet, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                Text("Explore. Build. Survive.", color = AstraText, fontSize = 27.sp, fontWeight = FontWeight.Black)
-                                Text("Minecraft Java • Lightweight Android launcher", color = AstraMuted, fontSize = 12.sp)
-                                Spacer(Modifier.height(4.dp))
-                                Button(
-                                    onClick = { selected = "Play" },
-                                    colors = ButtonDefaults.buttonColors(containerColor = AstraPurple),
-                                    shape = RoundedCornerShape(12.dp)
-                                ) {
-                                    Icon(Icons.Default.PlayArrow, contentDescription = null)
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("PLAY", fontWeight = FontWeight.Bold)
+                Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Card(colors = CardDefaults.cardColors(containerColor = AstraPanel), shape = RoundedCornerShape(18.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("PERFORMANCE", color = AstraViolet, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            Text("RAM profile", color = AstraMuted, fontSize = 11.sp)
+                            Text("Auto detect • 3–6 GB devices", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            HorizontalDivider(color = Color(0xFF33264A))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Low-End Mode", fontWeight = FontWeight.SemiBold)
+                                    Text("Use lighter defaults", color = AstraMuted, fontSize = 10.sp)
                                 }
+                                Switch(checked = lowEnd, onCheckedChange = { lowEnd = it })
                             }
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            InfoCard("GAME VERSION", "1.21.x", Modifier.weight(1f))
-                            InfoCard("LOADER", "Fabric", Modifier.weight(1f))
-                            InfoCard("DEVICE PROFILE", "Low-end", Modifier.weight(1f))
                         }
                     }
-
-                    Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Card(colors = CardDefaults.cardColors(containerColor = AstraPanel), shape = RoundedCornerShape(18.dp)) {
-                            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("PERFORMANCE", color = AstraViolet, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                                Text("RAM profile", color = AstraMuted, fontSize = 11.sp)
-                                Text("Auto detect • 3–6 GB devices", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                                HorizontalDivider(color = Color(0xFF33264A))
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text("Low-End Mode", fontWeight = FontWeight.SemiBold)
-                                        Text("Use lighter defaults", color = AstraMuted, fontSize = 10.sp)
-                                    }
-                                    Switch(checked = lowEnd, onCheckedChange = { lowEnd = it })
-                                }
-                            }
-                        }
-                        Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = AstraPanel), shape = RoundedCornerShape(18.dp)) {
-                            Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("CONTENT HUB", color = AstraViolet, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                                Text("Mods • Modpacks • Resource packs", color = AstraMuted, fontSize = 11.sp)
-                                ContentRow("Modrinth", "Browse compatible content")
-                                ContentRow("CurseForge", "Browse where downloads are permitted")
-                                Spacer(Modifier.weight(1f))
-                                Text("Store integration is planned for a later build.", color = AstraMuted, fontSize = 10.sp)
-                            }
+                    Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = AstraPanel), shape = RoundedCornerShape(18.dp)) {
+                        Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("CONTENT HUB", color = AstraViolet, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            Text("Mods • Modpacks • Resource packs", color = AstraMuted, fontSize = 11.sp)
+                            ContentRow("Modrinth", "Browse compatible content")
+                            ContentRow("CurseForge", "Browse where downloads are permitted")
+                            Spacer(Modifier.weight(1f))
+                            Text("Store integration is planned for a later build.", color = AstraMuted, fontSize = 10.sp)
                         }
                     }
                 }
-                Text("Preview interface only — game launching and downloads are not connected yet.", color = AstraMuted, fontSize = 10.sp)
             }
+            Text("Preview interface only — game launching and downloads are not connected yet.", color = AstraMuted, fontSize = 10.sp)
         }
     }
 }
