@@ -20,6 +20,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.ensureActive
 
 private val AstraBg = Color(0xFF080711)
 private val AstraPanel = Color(0xFF141022)
@@ -340,7 +341,7 @@ private fun VersionManagerScreen(
                                 val buffer = ByteArray(65536)
                                 var received = 0L
                                 while (true) {
-                                    kotlinx.coroutines.ensureActive(kotlin.coroutines.coroutineContext)
+                                    kotlin.coroutines.coroutineContext.ensureActive()
                                     val count = input.read(buffer)
                                     if (count < 0) break
                                     output.write(buffer, 0, count)
