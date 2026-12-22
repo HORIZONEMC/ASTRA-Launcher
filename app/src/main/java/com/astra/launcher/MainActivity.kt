@@ -328,7 +328,10 @@ private fun VersionManagerScreen(
                     } finally {
                         metadataConnection.disconnect()
                     }
-                    val clientUrl = org.json.JSONObject(metadataText).getJSONObject("downloads").getJSONObject("client").getString("url")
+                    val clientInfo = org.json.JSONObject(metadataText).getJSONObject("downloads").getJSONObject("client")
+                    val clientUrl = clientInfo.getString("url")
+                    val expectedSha1 = clientInfo.optString("sha1", "")
+                    val expectedSize = clientInfo.optLong("size", -1L)
                     target.parentFile?.mkdirs()
                     val connection = java.net.URL(clientUrl).openConnection() as java.net.HttpURLConnection
                     try {
@@ -354,6 +357,25 @@ private fun VersionManagerScreen(
                                         }
                                     }
                                 }
+                            }
+                        }
+                        if (expectedSize > 0L && temp.length() != expectedSize) {
+                            throw java.io.IOException("Downloaded file size does not match Mojang metadata")
+                        }
+                        if (expectedSha1.isNotBlank()) {
+                            val digest = java.security.MessageDigest.getInstance("SHA-1")
+                            temp.inputStream().buffered().use { fileInput ->
+                                val hashBuffer = ByteArray(65536)
+                                while (true) {
+                                    kotlin.coroutines.coroutineContext.ensureActive()
+                                    val hashCount = fileInput.read(hashBuffer)
+                                    if (hashCount < 0) break
+                                    digest.update(hashBuffer, 0, hashCount)
+                                }
+                            }
+                            val actualSha1 = digest.digest().joinToString("") { byte -> "%02x".format(byte) }
+                            if (!actualSha1.equals(expectedSha1, ignoreCase = true)) {
+                                throw java.io.IOException("Client JAR checksum verification failed")
                             }
                         }
                     } finally {
