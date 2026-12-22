@@ -303,7 +303,7 @@ private fun VersionManagerScreen(
     }
 
     Card(
-        modifier = Modifier.fillMaxWidth().weight(1f),
+        modifier = Modifier.fillMaxWidth().fillMaxHeight(0.88f),
         colors = CardDefaults.cardColors(containerColor = AstraPanel),
         shape = RoundedCornerShape(18.dp)
     ) {
