@@ -105,7 +105,24 @@ private fun WelcomeCreditsScreen(onContinue: () -> Unit) {
 @Composable
 private fun AstraHomeScreen() {
     var selected by remember { mutableStateOf("Home") }
-    var lowEnd by remember { mutableStateOf(true) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val preferences = remember {
+        context.getSharedPreferences("astra_launcher", android.content.Context.MODE_PRIVATE)
+    }
+    var lowEnd by remember {
+        mutableStateOf(preferences.getBoolean("low_end_mode", true))
+    }
+    val totalRamGb = remember {
+        val activityManager = context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+        val memoryInfo = android.app.ActivityManager.MemoryInfo()
+        activityManager.getMemoryInfo(memoryInfo)
+        (memoryInfo.totalMem / (1024L * 1024L * 1024L)).toInt().coerceAtLeast(1)
+    }
+    val deviceProfile = when {
+        totalRamGb <= 4 -> "Low-end"
+        totalRamGb <= 6 -> "Balanced"
+        else -> "High-memory"
+    }
     val navItems = listOf(
         "Home" to Icons.Default.Home,
         "Play" to Icons.Default.PlayArrow,
@@ -173,7 +190,7 @@ private fun AstraHomeScreen() {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         InfoCard("GAME VERSION", "1.21.x", Modifier.weight(1f))
                         InfoCard("LOADER", "Fabric", Modifier.weight(1f))
-                        InfoCard("DEVICE PROFILE", "Low-end", Modifier.weight(1f))
+                        InfoCard("DEVICE PROFILE", deviceProfile, Modifier.weight(1f))
                     }
                 }
 
@@ -182,14 +199,17 @@ private fun AstraHomeScreen() {
                         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("PERFORMANCE", color = AstraViolet, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                             Text("RAM profile", color = AstraMuted, fontSize = 11.sp)
-                            Text("Auto detect • 3–6 GB devices", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Detected device RAM • ~" + totalRamGb + " GB", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                             HorizontalDivider(color = Color(0xFF33264A))
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text("Low-End Mode", fontWeight = FontWeight.SemiBold)
                                     Text("Use lighter defaults", color = AstraMuted, fontSize = 10.sp)
                                 }
-                                Switch(checked = lowEnd, onCheckedChange = { lowEnd = it })
+                                Switch(checked = lowEnd, onCheckedChange = { enabled ->
+                                    lowEnd = enabled
+                                    preferences.edit().putBoolean("low_end_mode", enabled).apply()
+                                })
                             }
                         }
                     }
