@@ -112,6 +112,10 @@ private fun AstraHomeScreen() {
     var lowEnd by remember {
         mutableStateOf(preferences.getBoolean("low_end_mode", true))
     }
+    val supportedVersions = listOf("1.21.11", "1.21.10", "1.21.8", "1.21.4", "1.20.1")
+    var selectedVersion by remember {
+        mutableStateOf(preferences.getString("selected_game_version", "1.21.11") ?: "1.21.11")
+    }
     val totalRamGb = remember {
         val activityManager = context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
         val memoryInfo = android.app.ActivityManager.MemoryInfo()
@@ -161,6 +165,16 @@ private fun AstraHomeScreen() {
                 Text("ASTRA  /  MOBILE JAVA", color = AstraViolet, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
 
+            if (selected == "Versions") {
+                VersionManagerScreen(
+                    versions = supportedVersions,
+                    selectedVersion = selectedVersion,
+                    onVersionSelected = { version ->
+                        selectedVersion = version
+                        preferences.edit().putString("selected_game_version", version).apply()
+                    }
+                )
+            } else {
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1.7f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Box(
@@ -188,7 +202,7 @@ private fun AstraHomeScreen() {
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        InfoCard("GAME VERSION", "1.21.x", Modifier.weight(1f))
+                        InfoCard("GAME VERSION", selectedVersion, Modifier.weight(1f))
                         InfoCard("LOADER", "Fabric", Modifier.weight(1f))
                         InfoCard("DEVICE PROFILE", deviceProfile, Modifier.weight(1f))
                     }
@@ -225,7 +239,56 @@ private fun AstraHomeScreen() {
                     }
                 }
             }
+            }
             Text("Preview interface only — game launching and downloads are not connected yet.", color = AstraMuted, fontSize = 10.sp)
+        }
+    }
+}
+
+@Composable
+private fun VersionManagerScreen(
+    versions: List<String>,
+    selectedVersion: String,
+    onVersionSelected: (String) -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth().weight(1f),
+        colors = CardDefaults.cardColors(containerColor = AstraPanel),
+        shape = RoundedCornerShape(18.dp)
+    ) {
+        Column(
+            Modifier.fillMaxSize().padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text("GAME VERSIONS", color = AstraViolet, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Text("Choose the version you want ASTRA to remember.", color = AstraMuted, fontSize = 11.sp)
+            Text("Selected: $selectedVersion", color = AstraText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            HorizontalDivider(color = Color(0xFF33264A))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                versions.forEach { version ->
+                    val active = version == selectedVersion
+                    OutlinedButton(
+                        onClick = { onVersionSelected(version) },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = if (active) Color(0xFF3B176E) else Color.Transparent,
+                            contentColor = if (active) AstraViolet else AstraText
+                        ),
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp, if (active) AstraViolet else Color(0xFF493A60)
+                        )
+                    ) {
+                        Text(version, fontSize = 11.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal)
+                    }
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            Text(
+                "Version selection is saved on this device. Game files are not downloaded yet.",
+                color = AstraMuted,
+                fontSize = 10.sp
+            )
         }
     }
 }
