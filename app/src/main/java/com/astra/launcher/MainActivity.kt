@@ -266,6 +266,10 @@ private fun VersionManagerScreen(
     var downloadStatus by remember { mutableStateOf("Ready") }
     var downloadJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var downloadedFiles by remember { mutableStateOf(setOf<String>()) }
+    var installingLibraries by remember { mutableStateOf(false) }
+    var libraryProgress by remember { mutableStateOf(0f) }
+    var libraryStatus by remember { mutableStateOf("Libraries not installed") }
+    var libraryJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val categories = listOf("All", "Release", "Snapshot", "Beta", "Alpha")
 
     fun clientFile(id: String) = java.io.File(context.filesDir, "minecraft/versions/" + id + "/" + id + ".jar")
@@ -412,6 +416,119 @@ private fun VersionManagerScreen(
         }
     }
 
+    fun startLibraryInstall(version: MinecraftVersion) {
+        if (installingLibraries || downloadingVersion != null) return
+        onVersionSelected(version.id)
+        installingLibraries = true
+        libraryProgress = 0f
+        libraryStatus = "Reading " + version.id + " metadata..."
+        libraryJob = scope.launch {
+            try {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val metadataConnection = java.net.URL(version.metadataUrl).openConnection() as java.net.HttpURLConnection
+                    val metadataText = try {
+                        metadataConnection.connectTimeout = 15000
+                        metadataConnection.readTimeout = 20000
+                        metadataConnection.setRequestProperty("User-Agent", "ASTRA-Launcher/0.1")
+                        if (metadataConnection.responseCode !in 200..299) throw java.io.IOException("Version metadata HTTP " + metadataConnection.responseCode)
+                        metadataConnection.inputStream.bufferedReader().use { it.readText() }
+                    } finally { metadataConnection.disconnect() }
+                    val metadata = org.json.JSONObject(metadataText)
+                    val libraries = metadata.optJSONArray("libraries") ?: org.json.JSONArray()
+                    val allowed = mutableListOf<Pair<String, org.json.JSONObject>>()
+                    for (i in 0 until libraries.length()) {
+                        val library = libraries.getJSONObject(i)
+                        val rules = library.optJSONArray("rules")
+                        var permitted = rules == null
+                        if (rules != null) {
+                            for (j in 0 until rules.length()) {
+                                val rule = rules.getJSONObject(j)
+                                val os = rule.optJSONObject("os")
+                                val osName = os?.optString("name", "") ?: ""
+                                val arch = os?.optString("arch", "") ?: ""
+                                val osMatches = osName.isBlank() || osName == "linux"
+                                val archMatches = arch.isBlank() || arch == "aarch64" || arch == "arm64"
+                                if (osMatches && archMatches) permitted = rule.optString("action") == "allow"
+                            }
+                        }
+                        if (!permitted) continue
+                        val artifact = library.optJSONObject("downloads")?.optJSONObject("artifact") ?: continue
+                        val path = artifact.optString("path", "")
+                        val url = artifact.optString("url", "")
+                        if (path.isBlank() || url.isBlank() || path.startsWith("/") || path.split('/').any { it == ".." }) continue
+                        allowed.add(path to artifact)
+                    }
+                    val librariesRoot = java.io.File(context.filesDir, "minecraft/libraries")
+                    librariesRoot.mkdirs()
+                    val total = allowed.size
+                    var completed = 0
+                    for ((relativePath, artifact) in allowed) {
+                        kotlin.coroutines.coroutineContext.ensureActive()
+                        val destination = java.io.File(librariesRoot, relativePath)
+                        if (!destination.canonicalPath.startsWith(librariesRoot.canonicalPath + java.io.File.separator)) {
+                            throw java.io.IOException("Unsafe library path rejected")
+                        }
+                        val expectedSize = artifact.optLong("size", -1L)
+                        val expectedSha1 = artifact.optString("sha1", "")
+                        val alreadyValid = destination.isFile && destination.length() > 0L &&
+                            (expectedSize <= 0L || destination.length() == expectedSize) &&
+                            (expectedSha1.isBlank() || sha1File(destination).equals(expectedSha1, true))
+                        if (!alreadyValid) {
+                            destination.parentFile?.mkdirs()
+                            val temporary = java.io.File(destination.parentFile, destination.name + ".part")
+                            val connection = java.net.URL(artifact.getString("url")).openConnection() as java.net.HttpURLConnection
+                            try {
+                                connection.connectTimeout = 15000
+                                connection.readTimeout = 30000
+                                connection.setRequestProperty("User-Agent", "ASTRA-Launcher/0.1")
+                                if (connection.responseCode !in 200..299) throw java.io.IOException("Library download HTTP " + connection.responseCode)
+                                connection.inputStream.use { input ->
+                                    temporary.outputStream().buffered().use { output ->
+                                        val buffer = ByteArray(32768)
+                                        while (true) {
+                                            kotlin.coroutines.coroutineContext.ensureActive()
+                                            val count = input.read(buffer)
+                                            if (count < 0) break
+                                            output.write(buffer, 0, count)
+                                        }
+                                    }
+                                }
+                            } finally { connection.disconnect() }
+                            if (!temporary.isFile || temporary.length() == 0L ||
+                                (expectedSize > 0L && temporary.length() != expectedSize) ||
+                                (expectedSha1.isNotBlank() && !sha1File(temporary).equals(expectedSha1, true))) {
+                                temporary.delete()
+                                throw java.io.IOException("Library verification failed: " + relativePath)
+                            }
+                            if (!temporary.renameTo(destination)) {
+                                temporary.copyTo(destination, overwrite = true)
+                                temporary.delete()
+                            }
+                        }
+                        completed++
+                        val progress = if (total == 0) 1f else completed.toFloat() / total
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                            libraryProgress = progress
+                            libraryStatus = "Libraries: " + completed + "/" + total
+                        }
+                    }
+                    val versionDir = java.io.File(context.filesDir, "minecraft/versions/" + version.id)
+                    versionDir.mkdirs()
+                    java.io.File(versionDir, version.id + ".json").writeText(metadataText)
+                }
+                libraryProgress = 1f
+                libraryStatus = "Libraries installed for " + version.id
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                libraryStatus = "Library installation cancelled"
+                throw cancelled
+            } catch (error: Exception) {
+                libraryStatus = "Library install failed: " + (error.message ?: "unknown error")
+            } finally {
+                installingLibraries = false
+            }
+        }
+    }
+
     val filtered = versions.filter { version ->
         version.id.contains(search.trim(), ignoreCase = true) &&
             (category == "All" || displayType(version.type) == category)
@@ -449,6 +566,27 @@ private fun VersionManagerScreen(
                     TextButton(onClick = { downloadJob?.cancel() }) {
                         Text("CANCEL", color = Color(0xFFFF8A8A), fontSize = 10.sp)
                     }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    enabled = !installingLibraries && downloadingVersion == null && !loading && versions.any { it.id == selectedVersion },
+                    onClick = { versions.firstOrNull { it.id == selectedVersion }?.let { startLibraryInstall(it) } },
+                    colors = ButtonDefaults.buttonColors(containerColor = AstraPurple)
+                ) { Text("INSTALL LIBRARIES", fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+                if (installingLibraries) {
+                    TextButton(onClick = { libraryJob?.cancel() }) { Text("CANCEL", color = Color(0xFFFF8A8A), fontSize = 10.sp) }
+                }
+            }
+            if (installingLibraries || libraryStatus != "Libraries not installed") {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(libraryStatus, color = AstraMuted, fontSize = 10.sp, maxLines = 2)
+                    if (installingLibraries) LinearProgressIndicator(
+                        progress = { libraryProgress },
+                        modifier = Modifier.fillMaxWidth(),
+                        color = AstraViolet,
+                        trackColor = Color(0xFF33264A)
+                    )
                 }
             }
             if (downloadingVersion != null || downloadStatus != "Ready") {
@@ -504,6 +642,19 @@ private fun VersionManagerScreen(
             Text("Downloads the official client JAR into ASTRA private app storage. This is not yet a complete playable installation; libraries, assets and runtime are still required.", color = AstraMuted, fontSize = 9.sp)
         }
     }
+}
+
+private fun sha1File(file: java.io.File): String {
+    val digest = java.security.MessageDigest.getInstance("SHA-1")
+    file.inputStream().buffered().use { input ->
+        val buffer = ByteArray(65536)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            digest.update(buffer, 0, count)
+        }
+    }
+    return digest.digest().joinToString("") { byte -> "%02x".format(byte) }
 }
 
 private fun versionsDirectoryIds(context: android.content.Context): Set<String> {
