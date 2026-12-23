@@ -338,6 +338,10 @@ private fun VersionManagerScreen(
                         connection.connectTimeout = 15000
                         connection.readTimeout = 30000
                         connection.setRequestProperty("User-Agent", "ASTRA-Launcher/0.1")
+                        val responseCode = connection.responseCode
+                        if (responseCode !in 200..299) {
+                            throw java.io.IOException("Minecraft download server returned HTTP " + responseCode)
+                        }
                         val total = connection.contentLengthLong
                         connection.inputStream.use { input ->
                             temp.outputStream().buffered().use { output ->
@@ -381,9 +385,15 @@ private fun VersionManagerScreen(
                     } finally {
                         connection.disconnect()
                     }
+                    if (!temp.exists() || temp.length() == 0L) {
+                        throw java.io.IOException("Downloaded client JAR is empty")
+                    }
                     if (!temp.renameTo(target)) {
                         temp.copyTo(target, overwrite = true)
                         temp.delete()
+                    }
+                    if (!target.exists() || target.length() == 0L) {
+                        throw java.io.IOException("Client JAR could not be saved")
                     }
                 }
                 downloadedFiles = downloadedFiles + version.id
