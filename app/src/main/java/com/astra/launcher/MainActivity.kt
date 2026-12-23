@@ -726,7 +726,7 @@ private fun PlayModeScreen(selectedVersion: String) {
         Triple("Realms", "Play on official Minecraft Realms", Icons.Default.Public)
     )
     Card(
-        modifier = Modifier.fillMaxWidth().weight(1f),
+        modifier = Modifier.fillMaxWidth().fillMaxHeight(0.88f),
         colors = CardDefaults.cardColors(containerColor = AstraPanel),
         shape = RoundedCornerShape(20.dp)
     ) {
