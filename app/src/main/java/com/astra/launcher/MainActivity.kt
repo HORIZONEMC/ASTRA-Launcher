@@ -178,6 +178,8 @@ private fun AstraHomeScreen() {
                 )
             } else if (selected == "Play") {
                 PlayModeScreen(selectedVersion = selectedVersion)
+            } else if (selected == "Mods") {
+                ModsBrowserScreen(selectedVersion = selectedVersion)
             } else {
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1.7f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
