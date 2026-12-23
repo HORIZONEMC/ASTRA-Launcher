@@ -730,7 +730,7 @@ private fun VersionManagerScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = AstraPurple),
                     shape = RoundedCornerShape(10.dp)
                 ) {
-                    Icon(Icons.Default.FolderDownload, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Default.CloudDownload, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(5.dp))
                     Text(if (installingAssets) "INSTALLING ASSETS..." else "INSTALL ASSETS", fontSize = 10.sp)
                 }
