@@ -176,6 +176,8 @@ private fun AstraHomeScreen() {
                         preferences.edit().putString("selected_game_version", version).apply()
                     }
                 )
+            } else if (selected == "Play") {
+                PlayModeScreen(selectedVersion = selectedVersion)
             } else {
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1.7f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -713,6 +715,82 @@ private fun versionsDirectoryIds(context: android.content.Context): Set<String> 
     return directory.listFiles()?.filter { folder ->
         folder.isDirectory && java.io.File(folder, folder.name + ".jar").exists()
     }?.map { it.name }?.toSet() ?: emptySet()
+}
+
+@Composable
+private fun PlayModeScreen(selectedVersion: String) {
+    var selectedMode by remember { mutableStateOf("Singleplayer") }
+    val modes = listOf(
+        Triple("Singleplayer", "Play your own worlds", Icons.Default.Person),
+        Triple("Multiplayer", "Join Java servers with an IP address", Icons.Default.Groups),
+        Triple("Realms", "Play on official Minecraft Realms", Icons.Default.Public)
+    )
+    Card(
+        modifier = Modifier.fillMaxWidth().weight(1f),
+        colors = CardDefaults.cardColors(containerColor = AstraPanel),
+        shape = RoundedCornerShape(20.dp)
+    ) {
+        Column(
+            Modifier.fillMaxSize().padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text("CHOOSE YOUR WAY TO PLAY", color = AstraViolet, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text("One launcher. Three ways to explore.", color = AstraText, fontSize = 22.sp, fontWeight = FontWeight.Black)
+            Text("Selected Minecraft version: $selectedVersion", color = AstraMuted, fontSize = 11.sp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                modes.forEach { (name, subtitle, icon) ->
+                    Card(
+                        modifier = Modifier.weight(1f),
+                        onClick = { selectedMode = name },
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (selectedMode == name) Color(0xFF321957) else Color(0xFF0D0A16)
+                        ),
+                        border = if (selectedMode == name) androidx.compose.foundation.BorderStroke(1.dp, AstraViolet) else null,
+                        shape = RoundedCornerShape(15.dp)
+                    ) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(13.dp),
+                            verticalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            Icon(icon, contentDescription = null, tint = AstraViolet, modifier = Modifier.size(25.dp))
+                            Text(name, color = AstraText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            Text(subtitle, color = AstraMuted, fontSize = 10.sp, minLines = 2)
+                            if (selectedMode == name) {
+                                Text("SELECTED", color = AstraViolet, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+            Card(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF0D0A16)),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Column(
+                    Modifier.fillMaxSize().padding(15.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    Text(selectedMode.uppercase(), color = AstraViolet, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        when (selectedMode) {
+                            "Singleplayer" -> "Your worlds will appear here. Create, manage and launch local Minecraft worlds."
+                            "Multiplayer" -> "A server list with Add Server, Direct Connect, saved addresses and multiplayer status will live here."
+                            else -> "Connect an official Microsoft account to view and join your Minecraft Java Realms."
+                        },
+                        color = AstraText,
+                        fontSize = 13.sp
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Info, contentDescription = null, tint = Color(0xFFFFD28A), modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(7.dp))
+                        Text("Game runtime and launch engine are still being built. These modes are UI previews, not playable yet.", color = Color(0xFFFFD28A), fontSize = 10.sp)
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
