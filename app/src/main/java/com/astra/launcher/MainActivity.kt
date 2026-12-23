@@ -187,20 +187,40 @@ private fun AstraHomeScreen() {
                             ).padding(20.dp),
                         contentAlignment = Alignment.CenterStart
                     ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("ASTRA LAUNCHER", color = AstraViolet, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Text("Explore. Build. Survive.", color = AstraText, fontSize = 27.sp, fontWeight = FontWeight.Black)
-                            Text("Minecraft Java • Lightweight Android launcher", color = AstraMuted, fontSize = 12.sp)
-                            Spacer(Modifier.height(4.dp))
-                            Button(
-                                onClick = { selected = "Play" },
-                                colors = ButtonDefaults.buttonColors(containerColor = AstraPurple),
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Icon(Icons.Default.PlayArrow, contentDescription = null)
-                                Spacer(Modifier.width(6.dp))
-                                Text("PLAY", fontWeight = FontWeight.Bold)
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(9.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("ASTRA  /  JAVA EDITION", color = AstraViolet, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Spacer(Modifier.weight(1f))
+                                Surface(color = Color(0xFF38204F), shape = RoundedCornerShape(30.dp)) {
+                                    Text("EARLY ACCESS", color = Color(0xFFD8B8FF), fontSize = 9.sp, fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
+                                }
                             }
+                            Text("Your next\nMinecraft world.", color = AstraText, fontSize = 29.sp, lineHeight = 32.sp, fontWeight = FontWeight.Black)
+                            Text("A lightweight Java launcher, built for Android.", color = AstraMuted, fontSize = 12.sp)
+                            Spacer(Modifier.height(3.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Surface(color = Color(0xFF171126), shape = RoundedCornerShape(10.dp)) {
+                                    Row(Modifier.padding(horizontal = 11.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Default.SportsEsports, contentDescription = null, tint = AstraViolet, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(selectedVersion, color = AstraText, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                                Button(
+                                    onClick = { selected = "Versions" },
+                                    colors = ButtonDefaults.buttonColors(containerColor = AstraPurple),
+                                    shape = RoundedCornerShape(11.dp)
+                                ) {
+                                    Icon(Icons.Default.CloudDownload, contentDescription = null, modifier = Modifier.size(17.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("SET UP GAME", fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                }
+                            }
+                            Text("GAME LAUNCHING IS STILL IN DEVELOPMENT", color = Color(0xFFFFD28A), fontSize = 9.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -242,7 +262,7 @@ private fun AstraHomeScreen() {
                 }
             }
             }
-            Text("Preview interface only — game launching and downloads are not connected yet.", color = AstraMuted, fontSize = 10.sp)
+            Text("ASTRA PREVIEW  •  Launcher setup is active; Minecraft launching is not ready yet.", color = AstraMuted, fontSize = 10.sp)
         }
     }
 }
