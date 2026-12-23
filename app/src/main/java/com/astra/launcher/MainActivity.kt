@@ -292,6 +292,10 @@ private fun VersionManagerScreen(
     var libraryProgress by remember { mutableStateOf(0f) }
     var libraryStatus by remember { mutableStateOf("Libraries not installed") }
     var libraryJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var installingAssets by remember { mutableStateOf(false) }
+    var assetProgress by remember { mutableStateOf(0f) }
+    var assetStatus by remember { mutableStateOf("Assets not installed") }
+    var assetJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val categories = listOf("All", "Release", "Snapshot", "Beta", "Alpha")
 
     fun clientFile(id: String) = java.io.File(context.filesDir, "minecraft/versions/" + id + "/" + id + ".jar")
@@ -439,7 +443,7 @@ private fun VersionManagerScreen(
     }
 
     fun startLibraryInstall(version: MinecraftVersion) {
-        if (installingLibraries || downloadingVersion != null) return
+        if (installingLibraries || installingAssets || downloadingVersion != null) return
         onVersionSelected(version.id)
         installingLibraries = true
         libraryProgress = 0f
@@ -551,6 +555,113 @@ private fun VersionManagerScreen(
         }
     }
 
+    fun startAssetInstall(version: MinecraftVersion) {
+        if (installingAssets || installingLibraries || downloadingVersion != null) return
+        onVersionSelected(version.id)
+        installingAssets = true
+        assetProgress = 0f
+        assetStatus = "Reading asset index..."
+        assetJob = scope.launch {
+            try {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val metadataConnection = java.net.URL(version.metadataUrl).openConnection() as java.net.HttpURLConnection
+                    val metadataText = try {
+                        metadataConnection.connectTimeout = 15000
+                        metadataConnection.readTimeout = 20000
+                        metadataConnection.setRequestProperty("User-Agent", "ASTRA-Launcher/0.1")
+                        if (metadataConnection.responseCode !in 200..299) throw java.io.IOException("Version metadata HTTP " + metadataConnection.responseCode)
+                        metadataConnection.inputStream.bufferedReader().use { it.readText() }
+                    } finally { metadataConnection.disconnect() }
+                    val metadata = org.json.JSONObject(metadataText)
+                    val assetInfo = metadata.optJSONObject("assetIndex") ?: throw java.io.IOException("This version has no asset index")
+                    val indexId = assetInfo.getString("id")
+                    val indexUrl = assetInfo.getString("url")
+                    val indexConnection = java.net.URL(indexUrl).openConnection() as java.net.HttpURLConnection
+                    val indexText = try {
+                        indexConnection.connectTimeout = 15000
+                        indexConnection.readTimeout = 20000
+                        indexConnection.setRequestProperty("User-Agent", "ASTRA-Launcher/0.1")
+                        if (indexConnection.responseCode !in 200..299) throw java.io.IOException("Asset index HTTP " + indexConnection.responseCode)
+                        indexConnection.inputStream.bufferedReader().use { it.readText() }
+                    } finally { indexConnection.disconnect() }
+                    val indexesRoot = java.io.File(context.filesDir, "minecraft/assets/indexes")
+                    indexesRoot.mkdirs()
+                    java.io.File(indexesRoot, indexId + ".json").writeText(indexText)
+                    val objects = org.json.JSONObject(indexText).getJSONObject("objects")
+                    val assetsRoot = java.io.File(context.filesDir, "minecraft/assets/objects")
+                    assetsRoot.mkdirs()
+                    val total = objects.length()
+                    var completed = 0
+                    val iterator = objects.keys()
+                    while (iterator.hasNext()) {
+                        kotlin.coroutines.coroutineContext.ensureActive()
+                        val logicalName = iterator.next()
+                        val item = objects.getJSONObject(logicalName)
+                        val hash = item.getString("hash").lowercase()
+                        if (!hash.matches(Regex("[0-9a-f]{40}"))) throw java.io.IOException("Invalid asset hash in index")
+                        val size = item.optLong("size", -1L)
+                        val folder = java.io.File(assetsRoot, hash.substring(0, 2))
+                        folder.mkdirs()
+                        val destination = java.io.File(folder, hash)
+                        val valid = destination.isFile && destination.length() > 0L &&
+                            (size < 0L || destination.length() == size) && sha1File(destination).equals(hash, true)
+                        if (!valid) {
+                            val temporary = java.io.File(folder, hash + ".part")
+                            val connection = java.net.URL("https://resources.download.minecraft.net/" + hash.substring(0, 2) + "/" + hash)
+                                .openConnection() as java.net.HttpURLConnection
+                            try {
+                                connection.connectTimeout = 15000
+                                connection.readTimeout = 30000
+                                connection.setRequestProperty("User-Agent", "ASTRA-Launcher/0.1")
+                                if (connection.responseCode !in 200..299) throw java.io.IOException("Asset download HTTP " + connection.responseCode)
+                                connection.inputStream.use { input ->
+                                    temporary.outputStream().buffered().use { output ->
+                                        val buffer = ByteArray(32768)
+                                        while (true) {
+                                            kotlin.coroutines.coroutineContext.ensureActive()
+                                            val count = input.read(buffer)
+                                            if (count < 0) break
+                                            output.write(buffer, 0, count)
+                                        }
+                                    }
+                                }
+                            } finally { connection.disconnect() }
+                            if (!temporary.isFile || temporary.length() == 0L ||
+                                (size >= 0L && temporary.length() != size) || !sha1File(temporary).equals(hash, true)) {
+                                temporary.delete()
+                                throw java.io.IOException("Asset verification failed: " + logicalName)
+                            }
+                            if (!temporary.renameTo(destination)) {
+                                temporary.copyTo(destination, overwrite = true)
+                                temporary.delete()
+                            }
+                        }
+                        completed++
+                        if (completed % 10 == 0 || completed == total) {
+                            val progress = if (total == 0) 1f else completed.toFloat() / total
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                assetProgress = progress
+                                assetStatus = "Assets: " + completed + "/" + total
+                            }
+                        }
+                    }
+                    val versionDir = java.io.File(context.filesDir, "minecraft/versions/" + version.id)
+                    versionDir.mkdirs()
+                    java.io.File(versionDir, version.id + ".json").writeText(metadataText)
+                }
+                assetProgress = 1f
+                assetStatus = "Assets installed for " + version.id
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                assetStatus = "Asset installation cancelled"
+                throw cancelled
+            } catch (error: Exception) {
+                assetStatus = "Asset install failed: " + (error.message ?: "unknown error")
+            } finally {
+                installingAssets = false
+            }
+        }
+    }
+
     val filtered = versions.filter { version ->
         version.id.contains(search.trim(), ignoreCase = true) &&
             (category == "All" || displayType(version.type) == category)
@@ -592,7 +703,7 @@ private fun VersionManagerScreen(
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
-                    enabled = !installingLibraries && downloadingVersion == null && !loading && versions.any { it.id == selectedVersion },
+                    enabled = !installingLibraries && !installingAssets && downloadingVersion == null && !loading && versions.any { it.id == selectedVersion },
                     onClick = { versions.firstOrNull { it.id == selectedVersion }?.let { startLibraryInstall(it) } },
                     colors = ButtonDefaults.buttonColors(containerColor = AstraPurple)
                 ) { Text("INSTALL LIBRARIES", fontSize = 10.sp, fontWeight = FontWeight.Bold) }
@@ -605,6 +716,33 @@ private fun VersionManagerScreen(
                     Text(libraryStatus, color = AstraMuted, fontSize = 10.sp, maxLines = 2)
                     if (installingLibraries) LinearProgressIndicator(
                         progress = { libraryProgress },
+                        modifier = Modifier.fillMaxWidth(),
+                        color = AstraViolet,
+                        trackColor = Color(0xFF33264A)
+                    )
+                }
+            }
+            val selectedAssetEntry = versions.firstOrNull { it.id == selectedVersion }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    enabled = selectedAssetEntry != null && !installingAssets && !installingLibraries && downloadingVersion == null,
+                    onClick = { selectedAssetEntry?.let { startAssetInstall(it) } },
+                    colors = ButtonDefaults.buttonColors(containerColor = AstraPurple),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Icon(Icons.Default.FolderDownload, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text(if (installingAssets) "INSTALLING ASSETS..." else "INSTALL ASSETS", fontSize = 10.sp)
+                }
+                if (installingAssets) {
+                    TextButton(onClick = { assetJob?.cancel() }) { Text("CANCEL", color = Color(0xFFFF8A8A), fontSize = 10.sp) }
+                }
+            }
+            if (installingAssets || assetStatus != "Assets not installed") {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(assetStatus, color = AstraMuted, fontSize = 10.sp, maxLines = 2)
+                    if (installingAssets) LinearProgressIndicator(
+                        progress = { assetProgress },
                         modifier = Modifier.fillMaxWidth(),
                         color = AstraViolet,
                         trackColor = Color(0xFF33264A)
@@ -627,7 +765,7 @@ private fun VersionManagerScreen(
             val selectedEntry = versions.firstOrNull { it.id == selectedVersion }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
-                    enabled = selectedEntry != null && !installingLibraries && downloadingVersion == null,
+                    enabled = selectedEntry != null && !installingLibraries && !installingAssets && downloadingVersion == null,
                     onClick = { selectedEntry?.let { startLibraryInstall(it) } },
                     colors = ButtonDefaults.buttonColors(containerColor = AstraPurple),
                     shape = RoundedCornerShape(10.dp)
