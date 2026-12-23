@@ -762,37 +762,6 @@ private fun VersionManagerScreen(
                     }
                 }
             }
-            val selectedEntry = versions.firstOrNull { it.id == selectedVersion }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    enabled = selectedEntry != null && !installingLibraries && !installingAssets && downloadingVersion == null,
-                    onClick = { selectedEntry?.let { startLibraryInstall(it) } },
-                    colors = ButtonDefaults.buttonColors(containerColor = AstraPurple),
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Icon(Icons.Default.CloudDownload, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(5.dp))
-                    Text(if (installingLibraries) "INSTALLING LIBRARIES..." else "INSTALL LIBRARIES", fontSize = 10.sp)
-                }
-                if (installingLibraries) {
-                    TextButton(onClick = { libraryJob?.cancel() }) {
-                        Text("CANCEL", color = Color(0xFFFF8A8A), fontSize = 10.sp)
-                    }
-                }
-            }
-            if (libraryStatus != "Libraries not installed") {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(libraryStatus, color = AstraMuted, fontSize = 10.sp, maxLines = 2)
-                    if (installingLibraries) {
-                        LinearProgressIndicator(
-                            progress = { libraryProgress },
-                            modifier = Modifier.fillMaxWidth(),
-                            color = AstraViolet,
-                            trackColor = Color(0xFF33264A)
-                        )
-                    }
-                }
-            }
             when {
                 loading -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = AstraViolet)
